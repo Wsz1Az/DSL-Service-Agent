@@ -1,0 +1,103 @@
+{
+  "start_state": "START",
+  "end_state": "END",
+  "states": {
+    "START": {
+      "message": "[客服]：您好，我可以帮您处理话费相关服务。请问您要查询余额、查询账单还是充值？",
+      "transitions": [
+        {"match": {"otherwise": true}, "actions": [{"goto": "WAIT_FOR_INTENT"}]}
+      ]
+    },
+    "WAIT_FOR_INTENT": {
+      "llm": {"extract": "intent"},
+      "transitions": [
+        {"match": {"intent_is": "query_balance"}, "actions": [{"goto": "BALANCE_QUERY"}]},
+        {"match": {"intent_is": "query_bill"}, "actions": [{"set_context": {"month": null}}, {"goto": "BILL_QUERY"}]},
+        {"match": {"intent_is": "recharge"}, "actions": [{"set_context": {"amount": null}}, {"goto": "RECHARGE_BEGIN"}]},
+        {"match": {"slot_extracted": "intent"}, "actions": [{"say": "[客服]：我还没理解您的需求"}, {"goto": "WAIT_FOR_INTENT"}]}
+      ]
+    },
+    "BALANCE_QUERY": {
+      "transitions": [
+        {"match": {"slot_defined": "phone"}, "actions": [{"call": {"name": "query_balance", "args": ["$context.phone"]}}, {"say": "[客服]：您的当前话费余额为 ${result.balance} 元。"}, {"end": true}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：请告诉我要查询的手机号码。"}, {"goto": "WAIT_FOR_PHONE_BAL"}]}
+      ]
+    },
+    "WAIT_FOR_PHONE_BAL": {
+      "llm": {"extract": "phone"},
+      "transitions": [
+        {"match": {"slot_extracted": "phone"}, "actions": [{"set_context": {"phone": "$extraction.phone"}}, {"goto": "BALANCE_QUERY"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：这个手机号好像不太对，请重新说一遍。"}, {"goto": "WAIT_FOR_PHONE_BAL"}]}
+      ]
+    },
+    "BILL_QUERY": {
+      "transitions": [
+        {"match": {"slot_defined": "phone_and_month"}, "actions": [{"call": {"name": "query_bill", "args": ["$context.phone", "$context.month"]}}, {"say": "[客服]：您${context.month}月的账单为 ${result.bill} 元。"}, {"end": true}]},
+        {"match": {"slot_defined": "month"}, "actions": [{"say": "[客服]：请提供手机号。"}, {"goto": "WAIT_FOR_PHONE_BILL"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：您想查询哪个月份的账单？"}, {"goto": "WAIT_FOR_MONTH"}]}
+      ]
+    },
+    "WAIT_FOR_MONTH": {
+      "llm": {"extract": "month"},
+      "transitions": [
+        {"match": {"slot_extracted": "month"}, "actions": [{"set_context": {"month": "$extraction.month"}}, {"goto": "BILL_QUERY"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：请说具体月份，例如上个月或9月。"}, {"goto": "WAIT_FOR_MONTH"}]}
+      ]
+    },
+    "WAIT_FOR_PHONE_BILL": {
+      "llm": {"extract": "phone"},
+      "transitions": [
+        {"match": {"slot_extracted": "phone"}, "actions": [{"set_context": {"phone": "$extraction.phone"}}, {"goto": "BILL_QUERY"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：这个手机号好像不太对，请重新说一遍。"}, {"goto": "WAIT_FOR_PHONE_BILL"}]}
+      ]
+    },
+    "RECHARGE_BEGIN": {
+      "llm": {"extract": ["phone", "amount"]},
+      "transitions": [
+        {"match": {"slots_extracted_all": ["phone", "amount"]}, "actions": [{"set_context": {"phone": "$extraction.phone", "amount": "$extraction.amount"}}, {"goto": "RECHARGE_CONFIRM"}]},
+        {"match": {"slot_extracted": "phone"}, "actions": [{"set_context": {"phone": "$extraction.phone"}}, {"goto": "RECHARGE_BEGIN"}]},
+        {"match": {"slot_extracted": "amount"}, "actions": [{"set_context": {"amount": "$extraction.amount"}}, {"goto": "RECHARGE_BEGIN"}]},
+        {"match": {"slot_defined": "phone_and_amount"}, "actions": [{"goto": "RECHARGE_CONFIRM"}]},
+        {"match": {"slot_defined": "phone"}, "actions": [{"say": "[客服]：您想充多少钱呢？支持 10、20、30、50、100。"}, {"goto": "WAIT_FOR_AMOUNT"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：请告诉我需要充值的手机号。"}, {"goto": "WAIT_FOR_PHONE_RECH"}]}
+      ]
+    },
+    "WAIT_FOR_PHONE_RECH": {
+      "llm": {"extract": ["phone", "amount"]},
+      "transitions": [
+        {"match": {"slots_extracted_all": ["phone", "amount"]}, "actions": [{"set_context": {"phone": "$extraction.phone", "amount": "$extraction.amount"}}, {"goto": "RECHARGE_CONFIRM"}]},
+        {"match": {"slot_extracted": "phone"}, "actions": [{"set_context": {"phone": "$extraction.phone"}}, {"say": "[客服]：已记录手机号 ${context.phone}。"}, {"goto": "RECHARGE_BEGIN"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：号码不正确，请重新说一遍。"}, {"goto": "WAIT_FOR_PHONE_RECH"}]}
+      ]
+    },
+    "WAIT_FOR_AMOUNT": {
+      "llm": {"extract": "amount"},
+      "transitions": [
+        {"match": {"slot_extracted": "amount"}, "actions": [{"set_context": {"amount": "$extraction.amount"}}, {"say": "[客服]：已记录金额 ${context.amount} 元。"}, {"goto": "RECHARGE_BEGIN"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：暂不支持该金额，请重新说一下 10、20、30、50、100 中的一个。"}, {"goto": "WAIT_FOR_AMOUNT"}]}
+      ]
+    },
+    "RECHARGE_CONFIRM": {
+      "message": "[客服]：即将给手机号 ${context.phone} 充值 ${context.amount} 元，请确认。",
+      "llm": {"extract": ["confirm", "intent"]},
+      "transitions": [
+        {"match": {"confirm_is": true}, "actions": [{"goto": "RECHARGE_PROCESS"}]},
+        {"match": {"confirm_is": false}, "actions": [{"say": "[客服]：订单已取消"}, {"set_context": {"amount": null}}, {"goto": "START"}]},
+        {"match": {"otherwise": true}, "actions": [{"say": "[客服]：订单已取消"}, {"set_context": {"amount": null}}, {"goto": "START"}]}
+      ]
+    },
+    "RECHARGE_PROCESS": {
+      "transitions": [
+        {"match": {"otherwise": true}, "actions": [
+          {"call": {"name": "recharge_api", "args": ["$context.phone", "$context.amount"]}},
+          {"say": "[客服]：充值成功，订单号 ${result.order_id}。"},
+          {"set_context": {"amount": null}},
+          {"end": true}
+        ]}
+      ]
+    },
+    "END": {
+      "transitions": []
+    }
+  }
+}
