@@ -49,3 +49,10 @@ Apply one top-up in a temporary directory, verify the balance and time 500 JSON 
 **68.50 + 30.00 → 98.50 · 149.820 µs/read**
 
 [benchmark.py](benchmark.py) ran on Windows with Python 3.13. Timing is the median of seven batch means. The animation reveals the captured results in order.
+
+
+## Project background
+
+I built this customer service agent independently for an undergraduate course at Beijing University of Posts and Telecommunications (BUPT). I used a domain-specific language to describe business rules and a state machine to manage multi-turn conversations.
+
+I kept early versions locally. The commit history begins in December 2026, when I organised the code and documentation and published them on GitHub.
